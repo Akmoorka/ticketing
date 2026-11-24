@@ -164,6 +164,7 @@ LOGGING = {
     "disable_existing_loggers": False,
     "filters": {
         "request_id": {"()": "apps.common.log_filters.RequestIdFilter"},
+        "mask_secrets": {"()": "apps.common.log_masking.MaskSecretsFilter"},
     },
     "formatters": {
         "standard": {
@@ -175,7 +176,7 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "stream": "ext://sys.stdout",
             "formatter": "standard",
-            "filters": ["request_id"],
+            "filters": ["request_id", "mask_secrets"],
         },
     },
     "root": {
