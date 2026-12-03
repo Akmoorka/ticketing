@@ -51,3 +51,24 @@ def test_failed_send_releases_claim_and_retry_succeeds(monkeypatch):
     monkeypatch.setattr(FakeEmailSender, "send", original)
     assert services.deliver_email(email_id) is True
     assert len(FakeEmailSender.sent) == 1
+
+
+def test_abandoned_claim_is_taken_over_after_timeout():
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    email_id = make()
+    stale = timezone.now() - services.CLAIM_TIMEOUT - timedelta(seconds=1)
+    OutgoingEmail.objects.filter(pk=email_id).update(claimed_at=stale)  # воркер умер после захвата
+    assert services.deliver_email(email_id) is True
+    assert len(FakeEmailSender.sent) == 1
+
+
+def test_fresh_claim_is_not_taken_over():
+    from django.utils import timezone
+
+    email_id = make()
+    OutgoingEmail.objects.filter(pk=email_id).update(claimed_at=timezone.now())
+    assert services.deliver_email(email_id) is False
+    assert FakeEmailSender.sent == []
