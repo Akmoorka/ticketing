@@ -8,3 +8,9 @@ def membership_for(user, organization_id):
         .filter(user=user, organization_id=organization_id)
         .first()
     )
+
+
+def organization_is_approved(organization_id: int) -> bool:
+    from .models import Organization
+
+    return Organization.objects.filter(pk=organization_id, status="approved").exists()

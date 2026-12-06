@@ -1,10 +1,20 @@
 from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.organizations import selectors as org_selectors
 from apps.venues import selectors as venue_selectors
+from apps.venues import services as venue_services
 
-from .exceptions import EventNotEditable, EventNotFound, InvalidEvent, RoleNotAllowed
+from .exceptions import (
+    EventNotEditable,
+    EventNotFound,
+    InvalidEvent,
+    InvalidTransition,
+    OrganizationNotApproved,
+    RoleNotAllowed,
+)
 from .models import Event, TicketType
 
 MANAGE_ROLES = {"owner", "manager"}
@@ -72,3 +82,77 @@ def ticket_type_create(
         object_id=ticket_type.pk, organization_id=event.organization_id,
     )
     return ticket_type
+
+
+def _get_event(event_id) -> Event:
+    event = Event.objects.filter(pk=event_id).first()
+    if event is None:
+        raise EventNotFound()
+    return event
+
+
+def _transition(event_id, *, from_status, to_status, **extra) -> None:
+    """Условный UPDATE: если статус уже сменили параллельно, строк будет 0."""
+    rows = Event.objects.filter(pk=event_id, status=from_status).update(
+        status=to_status, version=F("version") + 1, **extra
+    )
+    if rows != 1:
+        raise InvalidTransition(f"Переход {from_status} → {to_status} невозможен.")
+
+
+@transaction.atomic
+def event_submit_for_review(*, actor, event_id) -> Event:
+    event = _get_event(event_id)
+    _check_can_manage(actor, event.organization_id)
+    if not TicketType.objects.filter(event=event).exists():
+        raise InvalidEvent("Нужна хотя бы одна категория билетов.")
+    _transition(event.pk, from_status=Event.Status.DRAFT, to_status=Event.Status.REVIEW)
+    audit.record(
+        actor=actor, action="event.submitted", object_type="event",
+        object_id=event.pk, organization_id=event.organization_id,
+    )
+    event.refresh_from_db()
+    return event
+
+
+def _check_moderator(actor):
+    if not actor.is_staff:
+        raise RoleNotAllowed()
+
+
+@transaction.atomic
+def event_approve(*, actor, event_id) -> Event:
+    _check_moderator(actor)
+    event = _get_event(event_id)
+    if not org_selectors.organization_is_approved(event.organization_id):
+        raise OrganizationNotApproved()
+    _transition(
+        event.pk, from_status=Event.Status.REVIEW, to_status=Event.Status.PUBLISHED,
+        published_at=timezone.now(), moderation_comment="",
+    )
+    venue_services.seat_map_freeze(seat_map_id=event.seat_map_id)
+    audit.record(
+        actor=actor, action="event.approved", object_type="event",
+        object_id=event.pk, organization_id=event.organization_id,
+    )
+    event.refresh_from_db()
+    return event
+
+
+@transaction.atomic
+def event_reject(*, actor, event_id, comment) -> Event:
+    _check_moderator(actor)
+    comment = (comment or "").strip()
+    if not comment:
+        raise InvalidEvent("Причина отклонения обязательна.")
+    event = _get_event(event_id)
+    _transition(
+        event.pk, from_status=Event.Status.REVIEW, to_status=Event.Status.DRAFT,
+        moderation_comment=comment,
+    )
+    audit.record(
+        actor=actor, action="event.rejected", object_type="event",
+        object_id=event.pk, organization_id=event.organization_id, data={"comment": comment},
+    )
+    event.refresh_from_db()
+    return event

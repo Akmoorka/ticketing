@@ -85,3 +85,12 @@ def seat_map_create(*, actor, venue_id, sections: list) -> SeatMap:
             )
     Seat.objects.bulk_create(seats, batch_size=SEAT_BATCH_SIZE)
     return seat_map
+
+
+def seat_map_freeze(*, seat_map_id: int) -> None:
+    """Замораживает схему при первой публикации мероприятия; повторный вызов ничего не меняет."""
+    from django.utils import timezone
+
+    from .models import SeatMap
+
+    SeatMap.objects.filter(pk=seat_map_id, frozen_at__isnull=True).update(frozen_at=timezone.now())

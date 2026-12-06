@@ -12,3 +12,11 @@ class InvalidEvent(Exception):
 
 class EventNotEditable(Exception):
     pass
+
+
+class InvalidTransition(Exception):
+    pass
+
+
+class OrganizationNotApproved(Exception):
+    pass
