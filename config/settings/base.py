@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.audit",
     "apps.venues",
+    "apps.events",
 ]
 
 MIDDLEWARE = [
