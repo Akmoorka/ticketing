@@ -105,3 +105,9 @@ def test_remove_deletes_membership_and_audits(owner, org):
     assert not Membership.objects.filter(user=checker, organization=org).exists()
     entry = AuditEntry.objects.get(action="member.removed")
     assert entry.data["user_id"] == checker.pk and entry.data["role"] == "checker"
+
+
+def test_audit_entry_knows_the_organization(owner, org):
+    manager = add_member(org, "m@example.com", "manager")
+    change(owner, org, manager, "checker")
+    assert AuditEntry.objects.get(action="member.role_changed").organization_id == org.pk

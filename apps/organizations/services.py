@@ -127,6 +127,7 @@ def member_change_role(*, actor, organization_id, user_id, role: str) -> Members
     audit_record(
         actor=actor,
         action="member.role_changed",
+        organization_id=organization_id,
         object_type="membership",
         object_id=target.pk,
         data={"organization_id": organization_id, "user_id": user_id, "from": old_role, "to": role},
@@ -147,6 +148,7 @@ def member_remove(*, actor, organization_id, user_id) -> None:
     audit_record(
         actor=actor,
         action="member.removed",
+        organization_id=organization_id,
         object_type="membership",
         object_id=membership_id,
         data={"organization_id": organization_id, "user_id": user_id, "role": old_role},
