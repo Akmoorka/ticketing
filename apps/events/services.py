@@ -14,6 +14,7 @@ from .exceptions import (
     InvalidTransition,
     OrganizationNotApproved,
     RoleNotAllowed,
+    VersionMismatch,
 )
 from .models import Event, TicketType
 
@@ -153,6 +154,40 @@ def event_reject(*, actor, event_id, comment) -> Event:
     audit.record(
         actor=actor, action="event.rejected", object_type="event",
         object_id=event.pk, organization_id=event.organization_id, data={"comment": comment},
+    )
+    event.refresh_from_db()
+    return event
+
+
+EDITABLE_WHEN_PUBLISHED = {"description", "faq"}
+
+
+@transaction.atomic
+def event_update(*, actor, event_id, expected_version, changes) -> Event:
+    event = _get_event(event_id)
+    _check_can_manage(actor, event.organization_id)
+    if event.version != expected_version:
+        raise VersionMismatch()
+    if not changes:
+        raise InvalidEvent("Не указано ни одного поля для изменения.")
+    if event.status == Event.Status.PUBLISHED:
+        if set(changes) - EDITABLE_WHEN_PUBLISHED:
+            raise EventNotEditable("У опубликованного мероприятия можно менять только описание и FAQ.")
+    elif event.status != Event.Status.DRAFT:
+        raise EventNotEditable("В этом статусе мероприятие не редактируется.")
+    starts = changes.get("starts_at", event.starts_at)
+    ends = changes.get("ends_at", event.ends_at)
+    if ends <= starts:
+        raise InvalidEvent("Окончание должно быть позже начала.")
+    rows = Event.objects.filter(
+        pk=event.pk, version=expected_version, status=event.status
+    ).update(version=F("version") + 1, **changes)
+    if rows != 1:
+        raise VersionMismatch()
+    audit.record(
+        actor=actor, action="event.updated", object_type="event",
+        object_id=event.pk, organization_id=event.organization_id,
+        data={"fields": sorted(changes)},
     )
     event.refresh_from_db()
     return event

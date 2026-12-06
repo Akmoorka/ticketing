@@ -210,3 +210,114 @@ def test_garbage_event_id_is_404(owner, bad_id):
     api = client_for(owner)
     assert api.post(action_url(bad_id, "submit"), format="json").status_code == 404
     assert api.post(action_url(bad_id, "ticket-types"), {"name": "A", "price": "1"}, format="json").status_code == 404
+
+
+def event_url(event_id):
+    return f"/api/v1/events/{event_id}/"
+
+
+def patch(api, event_id, body, etag='"1"'):
+    extra = {} if etag is None else {"HTTP_IF_MATCH": etag}
+    return api.patch(event_url(event_id), body, format="json", **extra)
+
+
+def set_status(event_id, status):
+    Event.objects.filter(pk=event_id).update(status=status)
+
+
+def test_get_draft_visibility_and_etag(owner, moderator, event_id):
+    r = client_for(owner).get(event_url(event_id))
+    assert r.status_code == 200 and r["ETag"] == '"1"' and r.json()["ticket_types"] == []
+    assert client_for(moderator).get(event_url(event_id)).status_code == 200
+    assert APIClient().get(event_url(event_id)).status_code == 404
+    assert client_for(make_user("x@example.com")).get(event_url(event_id)).status_code == 404
+
+
+def test_get_published_is_public(event_id):
+    set_status(event_id, "published")
+    assert APIClient().get(event_url(event_id)).status_code == 200
+
+
+@pytest.mark.parametrize("bad_id", ["abc", "99999999999999999999999", "0"])
+def test_get_garbage_id_is_404(bad_id):
+    assert APIClient().get(event_url(bad_id)).status_code == 404
+
+
+def test_patch_without_if_match_is_428(owner, event_id):
+    r = patch(client_for(owner), event_id, {"title": "Новое"}, etag=None)
+    assert r.status_code == 428 and r.json()["code"] == "precondition_required"
+
+
+@pytest.mark.parametrize("etag", ["abc", "*", '"1"; DROP', "-1", "12345678901", ""])
+def test_patch_garbage_if_match_is_400(owner, event_id, etag):
+    assert patch(client_for(owner), event_id, {"title": "Новое"}, etag=etag).status_code == 400
+
+
+def test_patch_stale_version_is_412(owner, event_id):
+    api = client_for(owner)
+    r = patch(api, event_id, {"title": "Новое"}, etag='"7"')
+    assert r.status_code == 412 and r.json()["code"] == "precondition_failed"
+    assert patch(api, event_id, {"title": "Новое"}, etag="9999999999").status_code == 412
+    assert Event.objects.get(pk=event_id).title == "Концерт"
+
+
+def test_patch_ok_bumps_version_and_old_etag_dies(owner, event_id):
+    api = client_for(owner)
+    r = patch(api, event_id, {"title": "Новое"})
+    assert r.status_code == 200 and r["ETag"] == '"2"' and r.json()["version"] == 2
+    assert patch(api, event_id, {"title": "Ещё"}, etag='"1"').status_code == 412
+    assert patch(api, event_id, {"title": "Ещё"}, etag='"2"').status_code == 200
+
+
+def test_patch_ignores_status_and_version_fields(owner, event_id):
+    r = patch(client_for(owner), event_id, {"status": "published", "version": 50})
+    assert r.status_code == 400 and Event.objects.get(pk=event_id).status == "draft"
+
+
+def test_patch_empty_body_is_400(owner, event_id):
+    assert patch(client_for(owner), event_id, {}).status_code == 400
+
+
+def test_published_allows_only_description_and_faq(owner, event_id):
+    set_status(event_id, "published")
+    api = client_for(owner)
+    r = patch(api, event_id, {"title": "Хак"})
+    assert r.status_code == 409 and r.json()["code"] == "event_not_editable"
+    ok = patch(api, event_id, {"description": "Новое описание", "faq": [{"question": "q", "answer": "a"}]})
+    assert ok.status_code == 200 and ok.json()["description"] == "Новое описание"
+
+
+@pytest.mark.parametrize("status", ["review", "finished", "cancelled"])
+def test_other_statuses_are_not_editable(owner, event_id, status):
+    set_status(event_id, status)
+    assert patch(client_for(owner), event_id, {"description": "x"}).status_code == 409
+
+
+def test_patch_roles(ctx, event_id):
+    checker = make_user("c@example.com")
+    apps.get_model("organizations", "Membership").objects.create(user=checker, organization=ctx[0], role="checker")
+    assert patch(client_for(checker), event_id, {"title": "x"}).status_code == 403
+    assert patch(client_for(make_user("x@example.com")), event_id, {"title": "x"}).status_code == 404
+    assert patch(APIClient(), event_id, {"title": "x"}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"title": ""}, {"title": "x" * 500}, {"title": None}, {"title": "a\x00b"},
+        {"starts_at": "вчера"}, {"ends_at": None}, {"faq": "x"}, {"faq": [{"question": "q"}]},
+        {"description": "x" * 6000},
+    ],
+)
+def test_patch_garbage_is_400(owner, event_id, body):
+    assert patch(client_for(owner), event_id, body).status_code == 400
+    assert Event.objects.get(pk=event_id).version == 1
+
+
+def test_patch_end_before_start_is_400(owner, event_id):
+    r = patch(client_for(owner), event_id, {"ends_at": "2000-01-01T00:00:00Z"})
+    assert r.status_code == 400 and Event.objects.get(pk=event_id).version == 1
+
+
+def test_patch_body_not_an_object_is_400(owner, event_id):
+    assert patch(client_for(owner), event_id, [1]).status_code == 400

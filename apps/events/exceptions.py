@@ -20,3 +20,7 @@ class InvalidTransition(Exception):
 
 class OrganizationNotApproved(Exception):
     pass
+
+
+class VersionMismatch(Exception):
+    pass

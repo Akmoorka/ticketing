@@ -4,6 +4,7 @@ from . import apis
 
 urlpatterns = [
     path("organizations/<int:organization_id>/events/", apis.EventCreateApi.as_view(), name="event-create"),
+    path("events/<int:event_id>/", apis.EventDetailApi.as_view(), name="event-detail"),
     path("events/<int:event_id>/ticket-types/", apis.TicketTypeCreateApi.as_view(), name="ticket-type-create"),
     path("events/<int:event_id>/submit/", apis.EventSubmitApi.as_view(), name="event-submit"),
     path("moderation/events/<int:event_id>/approve/", apis.EventApproveApi.as_view(), name="event-approve"),

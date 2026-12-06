@@ -1,14 +1,16 @@
+import re
 from contextlib import contextmanager
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.common.exceptions import Conflict
+from apps.common.exceptions import Conflict, PreconditionFailed, PreconditionRequired
 
-from . import services
+from . import selectors, services
 from .exceptions import (
     EventNotEditable,
     EventNotFound,
@@ -16,6 +18,7 @@ from .exceptions import (
     InvalidTransition,
     OrganizationNotApproved,
     RoleNotAllowed,
+    VersionMismatch,
 )
 
 MAX_ID = 9223372036854775807
@@ -93,6 +96,8 @@ def _translate_errors():
         raise Conflict(str(exc), code="invalid_transition")
     except OrganizationNotApproved:
         raise Conflict("Организация ещё не одобрена.", code="organization_not_approved")
+    except VersionMismatch:
+        raise PreconditionFailed()
 
 
 class EventCreateApi(APIView):
@@ -157,3 +162,65 @@ class EventRejectApi(APIView):
                 actor=request.user, event_id=event_id, comment=data.validated_data["comment"]
             )
         return Response(EventOutputSerializer(event).data)
+
+
+class EventUpdateInputSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200, required=False)
+    category = serializers.CharField(max_length=50, required=False)
+    description = serializers.CharField(max_length=5000, required=False, allow_blank=True)
+    starts_at = serializers.DateTimeField(required=False)
+    ends_at = serializers.DateTimeField(required=False)
+    faq = FaqItemSerializer(many=True, required=False, max_length=20)
+
+
+class EventDetailOutputSerializer(EventOutputSerializer):
+    ticket_types = TicketTypeOutputSerializer(many=True)
+
+
+IF_MATCH_RE = re.compile(r'^"?(\d{1,10})"?$')
+
+
+def _expected_version(request) -> int:
+    raw = request.headers.get("If-Match")
+    if raw is None:
+        raise PreconditionRequired()
+    match = IF_MATCH_RE.match(raw.strip())
+    if not match:
+        raise ValidationError({"if_match": ['Ожидается версия вида "3".']})
+    return int(match.group(1))
+
+
+def _detail_response(event):
+    response = Response(EventDetailOutputSerializer(event).data)
+    response["ETag"] = f'"{event.version}"'
+    return response
+
+
+class EventDetailApi(APIView):
+    def get_permissions(self):
+        return [AllowAny()] if self.request.method == "GET" else [IsAuthenticated()]
+
+    @extend_schema(responses={200: EventDetailOutputSerializer}, tags=["events"])
+    def get(self, request, event_id):
+        event = selectors.event_visible_to(viewer=request.user, event_id=event_id)
+        if event is None:
+            raise NotFound("Не найдено.")
+        return _detail_response(event)
+
+    @extend_schema(
+        request=EventUpdateInputSerializer,
+        responses={200: EventDetailOutputSerializer},
+        tags=["events"],
+    )
+    def patch(self, request, event_id):
+        expected = _expected_version(request)
+        data = EventUpdateInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        changes = dict(data.validated_data)
+        if "faq" in changes:
+            changes["faq"] = [dict(item) for item in changes["faq"]]
+        with _translate_errors():
+            event = services.event_update(
+                actor=request.user, event_id=event_id, expected_version=expected, changes=changes
+            )
+        return _detail_response(event)
