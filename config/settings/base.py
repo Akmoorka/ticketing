@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.venues",
     "apps.events",
+    "django.contrib.postgres",
 ]
 
 MIDDLEWARE = [

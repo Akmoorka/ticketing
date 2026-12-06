@@ -1,3 +1,5 @@
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.db import models
 from django.db.models import F, Q
 
@@ -18,6 +20,7 @@ class Event(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     category = models.CharField(max_length=50, db_index=True)
+    city = models.CharField(max_length=100, blank=True, default="", db_index=True)
     starts_at = models.DateTimeField(db_index=True)
     ends_at = models.DateTimeField()
     faq = models.JSONField(default=list, blank=True)
@@ -32,6 +35,11 @@ class Event(models.Model):
             models.CheckConstraint(
                 condition=Q(ends_at__gt=F("starts_at")), name="event_ends_after_start"
             ),
+        ]
+        indexes = [
+            GinIndex(SearchVector("title", "description", config="russian"), name="event_fts_gin"),
+            GinIndex(fields=["title"], opclasses=["gin_trgm_ops"], name="event_title_trgm_gin"),
+            models.Index(fields=["status", "starts_at"], name="event_status_starts_idx"),
         ]
 
 

@@ -41,3 +41,9 @@ def section_in_seat_map(*, section_id: int, seat_map_id: int) -> bool:
     from .models import Section
 
     return Section.objects.filter(pk=section_id, seat_map_id=seat_map_id).exists()
+
+
+def venue_city(*, venue_id: int) -> str:
+    from .models import Venue
+
+    return Venue.objects.filter(pk=venue_id).values_list("city", flat=True).first() or ""

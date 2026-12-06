@@ -45,6 +45,7 @@ def event_create(
         organization_id=organization_id, venue_id=venue_id, seat_map_id=seat_map_id,
         title=title, category=category, starts_at=starts_at, ends_at=ends_at,
         description=description, faq=faq or [],
+        city=venue_selectors.venue_city(venue_id=venue_id),
     )
     audit.record(
         actor=actor, action="event.created", object_type="event",
