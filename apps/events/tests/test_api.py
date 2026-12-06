@@ -1,0 +1,212 @@
+from datetime import timedelta
+
+import pytest
+from django.apps import apps
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.events.models import Event
+from apps.organizations import services as org_services
+from apps.venues import services as venue_services
+
+pytestmark = pytest.mark.django_db
+PW = "Str0ng-pass-phrase-2026"
+
+
+def make_user(email, staff=False):
+    u = get_user_model().objects.create_user(email=email, password=PW)
+    if staff:
+        u.is_staff = True
+        u.save()
+    return u
+
+
+def client_for(u):
+    c = APIClient()
+    c.force_authenticate(u)
+    return c
+
+
+def events_url(org_id):
+    return f"/api/v1/organizations/{org_id}/events/"
+
+
+def action_url(event_id, name):
+    return f"/api/v1/events/{event_id}/{name}/"
+
+
+def moderation_url(event_id, name):
+    return f"/api/v1/moderation/events/{event_id}/{name}/"
+
+
+@pytest.fixture
+def owner():
+    return make_user("owner@example.com")
+
+
+@pytest.fixture
+def moderator():
+    return make_user("mod@example.com", staff=True)
+
+
+@pytest.fixture
+def ctx(owner):
+    org = org_services.organization_create(user=owner, name="Орг", slug="org")
+    venue = venue_services.venue_create(
+        actor=owner, organization_id=org.pk, name="З", address="а", city="Ош", timezone="Asia/Bishkek"
+    )
+    sm = venue_services.seat_map_create(
+        actor=owner, venue_id=venue.pk, sections=[{"name": "Т", "kind": "standing", "capacity": 10}]
+    )
+    return org, venue, sm
+
+
+@pytest.fixture
+def payload(ctx):
+    _, venue, sm = ctx
+    start = timezone.now() + timedelta(days=30)
+    return {
+        "venue_id": venue.pk, "seat_map_id": sm.pk, "title": "Концерт", "category": "concert",
+        "starts_at": start.isoformat(), "ends_at": (start + timedelta(hours=2)).isoformat(),
+        "description": "Описание", "faq": [{"question": "Вход?", "answer": "С 18:00"}],
+    }
+
+
+@pytest.fixture
+def event_id(owner, ctx, payload):
+    r = client_for(owner).post(events_url(ctx[0].pk), payload, format="json")
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+def approve_org(org):
+    apps.get_model("organizations", "Organization").objects.filter(pk=org.pk).update(status="approved")
+
+
+def test_create_event_response_and_defaults(owner, ctx, payload):
+    r = client_for(owner).post(events_url(ctx[0].pk), payload, format="json")
+    assert r.status_code == 201
+    body = r.json()
+    assert body["status"] == "draft" and body["version"] == 1 and body["faq"][0]["question"] == "Вход?"
+    assert set(body) == {
+        "id", "organization_id", "venue_id", "seat_map_id", "title", "description", "category",
+        "starts_at", "ends_at", "faq", "status", "moderation_comment", "version",
+    }
+
+
+def test_client_cannot_set_status_or_version(owner, ctx, payload):
+    r = client_for(owner).post(
+        events_url(ctx[0].pk), {**payload, "status": "published", "version": 99}, format="json"
+    )
+    assert r.status_code == 201 and r.json()["status"] == "draft" and r.json()["version"] == 1
+
+
+def test_roles_on_create(ctx, payload):
+    org = ctx[0]
+    checker = make_user("c@example.com")
+    apps.get_model("organizations", "Membership").objects.create(user=checker, organization=org, role="checker")
+    outsider = make_user("x@example.com")
+    assert client_for(checker).post(events_url(org.pk), payload, format="json").status_code == 403
+    assert client_for(outsider).post(events_url(org.pk), payload, format="json").status_code == 404
+    assert APIClient().post(events_url(org.pk), payload, format="json").status_code == 401
+    assert Event.objects.count() == 0
+
+
+def test_full_flow_to_published(owner, moderator, ctx, event_id):
+    api = client_for(owner)
+    assert api.post(action_url(event_id, "submit"), format="json").status_code == 400
+    tt = api.post(action_url(event_id, "ticket-types"), {"name": "Входной", "price": "500.00"}, format="json")
+    assert tt.status_code == 201 and tt.json()["price"] == "500.00"
+    assert api.post(action_url(event_id, "submit"), format="json").json()["status"] == "review"
+    mod = client_for(moderator)
+    r = mod.post(moderation_url(event_id, "approve"), format="json")
+    assert r.status_code == 409 and r.json()["code"] == "organization_not_approved"
+    approve_org(ctx[0])
+    r = mod.post(moderation_url(event_id, "approve"), format="json")
+    assert r.status_code == 200 and r.json()["status"] == "published"
+    r = api.post(action_url(event_id, "ticket-types"), {"name": "Ещё", "price": "1"}, format="json")
+    assert r.status_code == 409 and r.json()["code"] == "event_not_editable"
+    assert mod.post(moderation_url(event_id, "approve"), format="json").status_code == 409
+
+
+def test_reject_flow(owner, moderator, event_id):
+    api = client_for(owner)
+    api.post(action_url(event_id, "ticket-types"), {"name": "A", "price": "1"}, format="json")
+    api.post(action_url(event_id, "submit"), format="json")
+    mod = client_for(moderator)
+    assert mod.post(moderation_url(event_id, "reject"), {"comment": "  "}, format="json").status_code == 400
+    r = mod.post(moderation_url(event_id, "reject"), {"comment": "Нет афиши"}, format="json")
+    assert r.status_code == 200 and r.json()["status"] == "draft" and r.json()["moderation_comment"] == "Нет афиши"
+
+
+def test_organizer_cannot_moderate(owner, event_id):
+    api = client_for(owner)
+    assert api.post(moderation_url(event_id, "approve"), format="json").status_code == 403
+    assert api.post(moderation_url(event_id, "reject"), {"comment": "x"}, format="json").status_code == 403
+
+
+def test_foreign_organizer_gets_404_everywhere(event_id):
+    stranger = client_for(make_user("s@example.com"))
+    assert stranger.post(action_url(event_id, "submit"), format="json").status_code == 404
+    r = stranger.post(action_url(event_id, "ticket-types"), {"name": "A", "price": "1"}, format="json")
+    assert r.status_code == 404
+
+
+def bad(payload, **over):
+    return {**payload, **over}
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"title": ""}, {"title": "x" * 500}, {"title": None}, {"title": ["a"]}, {"title": "a\x00b"},
+        {"category": ""}, {"category": {"a": 1}},
+        {"starts_at": "вчера"}, {"starts_at": None}, {"ends_at": "2026-13-45"},
+        {"venue_id": "abc"}, {"venue_id": 0}, {"venue_id": -5}, {"venue_id": 10**30},
+        {"seat_map_id": 10**30}, {"seat_map_id": 999999}, {"venue_id": 999999},
+        {"faq": "x"}, {"faq": [1]}, {"faq": [{"question": "q"}]},
+        {"faq": [{"question": "q", "answer": "a"}] * 21},
+        {"description": "x" * 6000},
+    ],
+)
+def test_create_garbage_is_400(owner, ctx, payload, over):
+    r = client_for(owner).post(events_url(ctx[0].pk), bad(payload, **over), format="json")
+    assert r.status_code == 400 and Event.objects.count() == 0
+
+
+def test_end_before_start_is_400(owner, ctx, payload):
+    r = client_for(owner).post(
+        events_url(ctx[0].pk), bad(payload, ends_at=payload["starts_at"]), format="json"
+    )
+    assert r.status_code == 400
+
+
+def test_body_not_an_object_is_400(owner, ctx):
+    api = client_for(owner)
+    assert api.post(events_url(ctx[0].pk), [1], format="json").status_code == 400
+    assert api.post(events_url(ctx[0].pk), "{oops", content_type="application/json").status_code == 400
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {}, {"name": "A"}, {"price": "1"}, {"name": "", "price": "1"}, {"name": "A", "price": "-1"},
+        {"name": "A", "price": "abc"}, {"name": "A", "price": "1e400"}, {"name": "A", "price": "NaN"},
+        {"name": "A", "price": "123456789012.00"}, {"name": "A", "price": "1.234"},
+        {"name": "A", "price": "1", "quantity_limit": 0}, {"name": "A", "price": "1", "quantity_limit": 10**12},
+        {"name": "A", "price": "1", "section_id": 10**30}, {"name": "A", "price": "1", "section_id": 999999},
+        {"name": "A", "price": "1", "sales_start": "x"},
+        {"name": "A", "price": "1", "sales_start": "2026-01-02T00:00:00Z", "sales_end": "2026-01-01T00:00:00Z"},
+    ],
+)
+def test_ticket_type_garbage_is_400(owner, event_id, body):
+    r = client_for(owner).post(action_url(event_id, "ticket-types"), body, format="json")
+    assert r.status_code == 400
+
+
+@pytest.mark.parametrize("bad_id", ["abc", "99999999999999999999999", "0"])
+def test_garbage_event_id_is_404(owner, bad_id):
+    api = client_for(owner)
+    assert api.post(action_url(bad_id, "submit"), format="json").status_code == 404
+    assert api.post(action_url(bad_id, "ticket-types"), {"name": "A", "price": "1"}, format="json").status_code == 404
