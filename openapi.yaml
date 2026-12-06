@@ -130,9 +130,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/VerifyEmailOutput'
           description: ''
-  /api/v1/events/{event_id}/:
+  /api/v1/events/:
     get:
       operationId: events_retrieve
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          maxLength: 50
+      - in: query
+        name: city
+        schema:
+          type: string
+          maxLength: 100
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: ordering
+        schema:
+          enum:
+          - starts_at
+          - -starts_at
+          - -published_at
+          type: string
+          minLength: 1
+        description: |-
+          * `starts_at` - starts_at
+          * `-starts_at` - -starts_at
+          * `-published_at` - -published_at
+      - in: query
+        name: price_max
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+      tags:
+      - catalog
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPage'
+          description: ''
+  /api/v1/events/{event_id}/:
+    get:
+      operationId: events_retrieve_2
       parameters:
       - in: path
         name: event_id
@@ -584,6 +644,53 @@ components:
         reason:
           type: string
           maxLength: 500
+    CatalogPage:
+      type: object
+      properties:
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCard'
+      required:
+      - next
+      - previous
+      - results
+    EventCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        category:
+          type: string
+        city:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        min_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+      required:
+      - category
+      - city
+      - ends_at
+      - id
+      - min_price
+      - starts_at
+      - title
     EventCreateInput:
       type: object
       properties:

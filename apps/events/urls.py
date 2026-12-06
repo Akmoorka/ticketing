@@ -1,9 +1,10 @@
 from django.urls import path
 
-from . import apis
+from . import apis, catalog_apis
 
 urlpatterns = [
     path("organizations/<int:organization_id>/events/", apis.EventCreateApi.as_view(), name="event-create"),
+    path("events/", catalog_apis.CatalogApi.as_view(), name="catalog"),
     path("events/<int:event_id>/", apis.EventDetailApi.as_view(), name="event-detail"),
     path("events/<int:event_id>/ticket-types/", apis.TicketTypeCreateApi.as_view(), name="ticket-type-create"),
     path("events/<int:event_id>/submit/", apis.EventSubmitApi.as_view(), name="event-submit"),
