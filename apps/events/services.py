@@ -1,6 +1,9 @@
+import uuid
+
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
+from PIL import Image, UnidentifiedImageError
 
 from apps.audit import services as audit
 from apps.organizations import selectors as org_selectors
@@ -16,6 +19,7 @@ from .exceptions import (
     RoleNotAllowed,
     VersionMismatch,
 )
+from . import tasks
 from .models import Event, TicketType
 
 MANAGE_ROLES = {"owner", "manager"}
@@ -190,5 +194,56 @@ def event_update(*, actor, event_id, expected_version, changes) -> Event:
         object_id=event.pk, organization_id=event.organization_id,
         data={"fields": sorted(changes)},
     )
+    event.refresh_from_db()
+    return event
+
+
+MAX_POSTER_BYTES = 5 * 1024 * 1024
+MAX_POSTER_PIXELS = 40_000_000
+POSTER_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+POSTER_STATUSES = {Event.Status.DRAFT, Event.Status.PUBLISHED}
+
+
+def _validate_poster(uploaded_file) -> str:
+    """Проверяем содержимое, а не имя и Content-Type. Возвращает расширение для сохранения."""
+    if uploaded_file.size > MAX_POSTER_BYTES:
+        raise InvalidEvent("Файл больше 5 МБ.")
+    try:
+        image = Image.open(uploaded_file)
+        fmt = image.format
+        width, height = image.size
+        if fmt not in POSTER_FORMATS:
+            raise InvalidEvent("Допустимы только JPEG, PNG и WebP.")
+        if width * height > MAX_POSTER_PIXELS:
+            raise InvalidEvent("Изображение слишком большое по размеру в пикселях.")
+        image.verify()
+    except InvalidEvent:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise InvalidEvent("Файл не является корректным изображением.")
+    uploaded_file.seek(0)
+    return POSTER_FORMATS[fmt]
+
+
+@transaction.atomic
+def event_poster_set(*, actor, event_id, uploaded_file) -> Event:
+    event = _get_event(event_id)
+    _check_can_manage(actor, event.organization_id)
+    if event.status not in POSTER_STATUSES:
+        raise EventNotEditable("В этом статусе афишу менять нельзя.")
+    extension = _validate_poster(uploaded_file)
+    storage = Event._meta.get_field("poster").storage
+    name = storage.save(f"posters/{uuid.uuid4().hex}.{extension}", uploaded_file)
+    rows = Event.objects.filter(pk=event.pk, status=event.status).update(
+        poster=name, poster_preview="", version=F("version") + 1
+    )
+    if rows != 1:
+        storage.delete(name)
+        raise InvalidTransition("Статус мероприятия изменился.")
+    audit.record(
+        actor=actor, action="event.poster_uploaded", object_type="event",
+        object_id=event.pk, organization_id=event.organization_id,
+    )
+    transaction.on_commit(lambda: tasks.generate_poster_preview.delay(event.pk, name), robust=True)
     event.refresh_from_db()
     return event

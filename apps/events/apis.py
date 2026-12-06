@@ -175,6 +175,14 @@ class EventUpdateInputSerializer(serializers.Serializer):
 
 class EventDetailOutputSerializer(EventOutputSerializer):
     ticket_types = TicketTypeOutputSerializer(many=True)
+    poster_url = serializers.SerializerMethodField()
+    poster_preview_url = serializers.SerializerMethodField()
+
+    def get_poster_url(self, obj) -> str | None:
+        return obj.poster.url if obj.poster else None
+
+    def get_poster_preview_url(self, obj) -> str | None:
+        return obj.poster_preview.url if obj.poster_preview else None
 
 
 IF_MATCH_RE = re.compile(r'^"?(\d{1,10})"?$')

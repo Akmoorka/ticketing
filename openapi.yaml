@@ -241,6 +241,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventDetailOutput'
           description: ''
+  /api/v1/events/{event_id}/poster/:
+    post:
+      operationId: events_poster_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PosterInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
   /api/v1/events/{event_id}/submit/:
     post:
       operationId: events_submit_create
@@ -767,6 +793,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TicketTypeOutput'
+        poster_url:
+          type: string
+          nullable: true
+          readOnly: true
+        poster_preview_url:
+          type: string
+          nullable: true
+          readOnly: true
       required:
       - category
       - description
@@ -775,6 +809,8 @@ components:
       - id
       - moderation_comment
       - organization_id
+      - poster_preview_url
+      - poster_url
       - seat_map_id
       - starts_at
       - status
@@ -986,6 +1022,14 @@ components:
       properties:
         role:
           $ref: '#/components/schemas/RoleEnum'
+    PosterInput:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+      required:
+      - file
     RegisterInput:
       type: object
       properties:
