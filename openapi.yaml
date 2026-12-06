@@ -274,6 +274,70 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/organizations/{organization_id}/venues/:
+    post:
+      operationId: organizations_venues_create
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueCreateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueCreateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueCreateInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueOutput'
+          description: ''
+  /api/v1/venues/{venue_id}/seat-maps/:
+    post:
+      operationId: venues_seat_maps_create
+      parameters:
+      - in: path
+        name: venue_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeatMapCreateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SeatMapCreateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SeatMapCreateInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatMapOutput'
+          description: ''
 components:
   schemas:
     InvitationAcceptOutput:
@@ -316,6 +380,14 @@ components:
       - expires_at
       - id
       - role
+    KindEnum:
+      enum:
+      - seated
+      - standing
+      type: string
+      description: |-
+        * `seated` - С местами
+        * `standing` - Танцпол
     LoginInput:
       type: object
       properties:
@@ -415,6 +487,93 @@ components:
         * `owner` - Владелец
         * `manager` - Менеджер
         * `checker` - Контролёр
+    RowInput:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 10
+        seats:
+          type: integer
+          maximum: 500
+          minimum: 1
+      required:
+      - label
+      - seats
+    SeatMapCreateInput:
+      type: object
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectionInput'
+      required:
+      - sections
+    SeatMapOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        venue_id:
+          type: integer
+        version:
+          type: integer
+        frozen_at:
+          type: string
+          format: date-time
+          nullable: true
+        total_seats:
+          type: integer
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectionOutput'
+      required:
+      - frozen_at
+      - id
+      - sections
+      - total_seats
+      - venue_id
+      - version
+    SectionInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        capacity:
+          type: integer
+          maximum: 20000
+          minimum: 1
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RowInput'
+      required:
+      - kind
+      - name
+    SectionOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        kind:
+          type: string
+        capacity:
+          type: integer
+          nullable: true
+        seats_count:
+          type: integer
+      required:
+      - capacity
+      - id
+      - kind
+      - name
+      - seats_count
     TokenPair:
       type: object
       properties:
@@ -436,6 +595,48 @@ components:
       required:
       - access
       - refresh
+    VenueCreateInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        address:
+          type: string
+          maxLength: 300
+        city:
+          type: string
+          maxLength: 100
+        timezone:
+          type: string
+          maxLength: 64
+      required:
+      - address
+      - city
+      - name
+      - timezone
+    VenueOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        organization_id:
+          type: integer
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        timezone:
+          type: string
+      required:
+      - address
+      - city
+      - id
+      - name
+      - organization_id
+      - timezone
     VerifyEmailInput:
       type: object
       properties:
