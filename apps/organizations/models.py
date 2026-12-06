@@ -6,7 +6,7 @@ class Organization(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "На модерации"
         APPROVED = "approved", "Одобрена"
-        REJECTED = "rejected", "Отклонена"
+        BLOCKED = "blocked", "Заблокирована"
 
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=50, unique=True)
