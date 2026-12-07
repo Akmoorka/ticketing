@@ -135,6 +135,11 @@ paths:
       operationId: events_retrieve
       parameters:
       - in: query
+        name: available
+        schema:
+          type: boolean
+          nullable: true
+      - in: query
         name: category
         schema:
           type: string
@@ -240,6 +245,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
+  /api/v1/events/{event_id}/availability/:
+    get:
+      operationId: events_availability_retrieve
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
           description: ''
   /api/v1/events/{event_id}/cancel/:
     post:
@@ -684,6 +710,42 @@ paths:
           description: ''
 components:
   schemas:
+    Availability:
+      type: object
+      properties:
+        event_id:
+          type: integer
+        as_of:
+          type: string
+          format: date-time
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySection'
+      required:
+      - as_of
+      - event_id
+      - sections
+    AvailabilitySection:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        kind:
+          type: string
+        free:
+          type: integer
+        taken_seat_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - free
+      - id
+      - kind
+      - name
     BlockInput:
       type: object
       properties:

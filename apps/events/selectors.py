@@ -23,7 +23,8 @@ def event_visible_to(*, viewer, event_id):
 
 
 def catalog_queryset(
-    *, q=None, city=None, category=None, starts_from=None, starts_before=None, price_max=None
+    *, q=None, city=None, category=None, starts_from=None, starts_before=None, price_max=None,
+    available=None,
 ):
     """Публичный каталог: только опубликованные; поиск = FTS (русский) ИЛИ триграммы (опечатки)."""
     min_price = Subquery(
@@ -50,4 +51,6 @@ def catalog_queryset(
         qs = qs.filter(starts_at__lt=starts_before)
     if price_max is not None:
         qs = qs.filter(min_price__lte=price_max)
+    if available:
+        qs = qs.filter(sold_out=False)
     return qs

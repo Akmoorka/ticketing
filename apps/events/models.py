@@ -28,6 +28,7 @@ class Event(models.Model):
     moderation_comment = models.TextField(blank=True)
     poster = models.FileField(upload_to="posters/", blank=True, default="")
     poster_preview = models.FileField(upload_to="posters/previews/", blank=True, default="")
+    sold_out = models.BooleanField(default=False, db_index=True)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     published_at = models.DateTimeField(null=True, blank=True)

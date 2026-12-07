@@ -275,3 +275,9 @@ def event_cancel(*, actor, event_id) -> Event:
     )
     event.refresh_from_db()
     return event
+
+
+def event_set_sold_out(*, event_id, sold_out: bool) -> None:
+    """Вызывает модуль заказов: все места заняты или снова появились свободные.
+    Это производный флаг, версию мероприятия он не меняет."""
+    Event.objects.filter(pk=event_id).update(sold_out=sold_out)

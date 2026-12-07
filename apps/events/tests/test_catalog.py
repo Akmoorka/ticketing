@@ -163,3 +163,18 @@ def test_finish_task_closes_only_ended_published_events(ctx):
     assert Event.objects.get(pk=draft.pk).status == "draft"
     assert finish_ended_events() == 0
     assert ids(get()) == [live.pk]
+
+
+def test_available_filter_hides_sold_out_events(ctx):
+    a = make(ctx, "Есть места")
+    b = make(ctx, "Всё продано")
+    services.event_set_sold_out(event_id=b.pk, sold_out=True)
+    assert set(ids(get())) == {a.pk, b.pk}
+    assert ids(get(available="true")) == [a.pk]
+    services.event_set_sold_out(event_id=b.pk, sold_out=False)
+    assert set(ids(get(available="true"))) == {a.pk, b.pk}
+
+
+def test_available_garbage_is_400(ctx):
+    make(ctx, "Концерт")
+    assert get(available="maybe").status_code == 400

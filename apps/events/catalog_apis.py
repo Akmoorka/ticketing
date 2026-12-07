@@ -18,6 +18,7 @@ class CatalogQuerySerializer(serializers.Serializer):
     date_from = serializers.DateField(required=False)
     date_to = serializers.DateField(required=False)
     price_max = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
+    available = serializers.BooleanField(required=False, allow_null=True)
     ordering = serializers.ChoiceField(choices=ORDERING_CHOICES, required=False)
 
 
@@ -58,6 +59,7 @@ class CatalogApi(APIView):
             starts_from=_day_start(date_from) if date_from else None,
             starts_before=_day_after(date_to) if date_to else None,
             price_max=f.get("price_max"),
+            available=f.get("available"),
         )
         paginator = CatalogCursorPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)

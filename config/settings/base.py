@@ -194,3 +194,7 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300.0,
     },
 }
+
+# Функции вида fn(event_id) -> {"seat_ids": [...], "standing": {section_id: taken}}.
+# Модуль заказов (КТ-3) добавит свою; пока список пуст, и все места свободны.
+EVENT_OCCUPANCY_PROVIDERS = []
