@@ -241,6 +241,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventDetailOutput'
           description: ''
+  /api/v1/events/{event_id}/cancel/:
+    post:
+      operationId: events_cancel_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
   /api/v1/events/{event_id}/poster/:
     post:
       operationId: events_poster_create

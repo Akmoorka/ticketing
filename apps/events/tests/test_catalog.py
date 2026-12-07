@@ -145,3 +145,21 @@ def test_garbage_cursor_is_404_not_500(ctx):
     make(ctx, "Концерт")
     assert get(cursor="abc").status_code == 404
     assert get(cursor="a" * 3000).status_code in (400, 404)
+
+
+def test_finish_task_closes_only_ended_published_events(ctx):
+    from apps.events.tasks import finish_ended_events
+
+    ended = make(ctx, "Прошло", days=1)
+    live = make(ctx, "Будет", days=5)
+    draft = make(ctx, "Черновик", days=1, publish=False)
+    past = timezone.now() - timedelta(hours=1)
+    Event.objects.filter(pk__in=[ended.pk, draft.pk]).update(
+        starts_at=past - timedelta(hours=2), ends_at=past
+    )
+    assert finish_ended_events() == 1
+    assert Event.objects.get(pk=ended.pk).status == "finished"
+    assert Event.objects.get(pk=live.pk).status == "published"
+    assert Event.objects.get(pk=draft.pk).status == "draft"
+    assert finish_ended_events() == 0
+    assert ids(get()) == [live.pk]

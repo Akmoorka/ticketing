@@ -232,3 +232,13 @@ class EventDetailApi(APIView):
                 actor=request.user, event_id=event_id, expected_version=expected, changes=changes
             )
         return _detail_response(event)
+
+
+class EventCancelApi(APIView):
+    @extend_schema(request=None, responses={202: EventDetailOutputSerializer}, tags=["events"])
+    def post(self, request, event_id):
+        with _translate_errors():
+            event = services.event_cancel(actor=request.user, event_id=event_id)
+        response = _detail_response(event)
+        response.status_code = status.HTTP_202_ACCEPTED
+        return response

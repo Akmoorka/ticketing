@@ -118,11 +118,11 @@ def test_full_flow_to_published(owner, moderator, ctx, event_id):
     assert api.post(action_url(event_id, "submit"), format="json").status_code == 400
     tt = api.post(action_url(event_id, "ticket-types"), {"name": "Входной", "price": "500.00"}, format="json")
     assert tt.status_code == 201 and tt.json()["price"] == "500.00"
-    assert api.post(action_url(event_id, "submit"), format="json").json()["status"] == "review"
-    mod = client_for(moderator)
-    r = mod.post(moderation_url(event_id, "approve"), format="json")
+    r = api.post(action_url(event_id, "submit"), format="json")
     assert r.status_code == 409 and r.json()["code"] == "organization_not_approved"
     approve_org(ctx[0])
+    assert api.post(action_url(event_id, "submit"), format="json").json()["status"] == "review"
+    mod = client_for(moderator)
     r = mod.post(moderation_url(event_id, "approve"), format="json")
     assert r.status_code == 200 and r.json()["status"] == "published"
     r = api.post(action_url(event_id, "ticket-types"), {"name": "Ещё", "price": "1"}, format="json")
@@ -130,7 +130,8 @@ def test_full_flow_to_published(owner, moderator, ctx, event_id):
     assert mod.post(moderation_url(event_id, "approve"), format="json").status_code == 409
 
 
-def test_reject_flow(owner, moderator, event_id):
+def test_reject_flow(owner, moderator, ctx, event_id):
+    approve_org(ctx[0])
     api = client_for(owner)
     api.post(action_url(event_id, "ticket-types"), {"name": "A", "price": "1"}, format="json")
     api.post(action_url(event_id, "submit"), format="json")
@@ -321,3 +322,47 @@ def test_patch_end_before_start_is_400(owner, event_id):
 
 def test_patch_body_not_an_object_is_400(owner, event_id):
     assert patch(client_for(owner), event_id, [1]).status_code == 400
+
+
+def cancel_url(event_id):
+    return f"/api/v1/events/{event_id}/cancel/"
+
+
+def test_owner_cancels_published_event(owner, event_id):
+    set_status(event_id, "published")
+    r = client_for(owner).post(cancel_url(event_id), format="json")
+    assert r.status_code == 202 and r.json()["status"] == "cancelled" and r["ETag"]
+    assert APIClient().get(event_url(event_id)).status_code == 200
+    assert APIClient().get("/api/v1/events/").json()["results"] == []
+    entries = apps.get_model("audit", "AuditEntry").objects.filter(action="event.cancelled")
+    assert entries.count() == 1
+
+
+def test_only_published_can_be_cancelled(owner, event_id):
+    r = client_for(owner).post(cancel_url(event_id), format="json")
+    assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
+
+
+def test_cancel_twice_is_409(owner, event_id):
+    set_status(event_id, "published")
+    api = client_for(owner)
+    assert api.post(cancel_url(event_id), format="json").status_code == 202
+    assert api.post(cancel_url(event_id), format="json").status_code == 409
+
+
+def test_only_owner_can_cancel(ctx, event_id):
+    set_status(event_id, "published")
+    membership = apps.get_model("organizations", "Membership")
+    manager, checker = make_user("m@example.com"), make_user("c@example.com")
+    membership.objects.create(user=manager, organization=ctx[0], role="manager")
+    membership.objects.create(user=checker, organization=ctx[0], role="checker")
+    assert client_for(manager).post(cancel_url(event_id), format="json").status_code == 403
+    assert client_for(checker).post(cancel_url(event_id), format="json").status_code == 403
+    assert client_for(make_user("x@example.com")).post(cancel_url(event_id), format="json").status_code == 404
+    assert APIClient().post(cancel_url(event_id), format="json").status_code == 401
+    assert Event.objects.get(pk=event_id).status == "published"
+
+
+@pytest.mark.parametrize("bad_id", ["999999", "abc", "99999999999999999999999", "0"])
+def test_cancel_garbage_id_is_404(owner, bad_id):
+    assert client_for(owner).post(cancel_url(bad_id), format="json").status_code == 404

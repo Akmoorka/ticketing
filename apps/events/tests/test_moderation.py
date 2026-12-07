@@ -61,6 +61,7 @@ def approve_org(event):
 
 
 def submitted(owner, draft):
+    approve_org(draft)
     services.ticket_type_create(actor=owner, event_id=draft.pk, name="A", price=1)
     return services.event_submit_for_review(actor=owner, event_id=draft.pk)
 
@@ -112,6 +113,8 @@ def test_approve_requires_staff(owner, draft):
 
 def test_approve_blocked_for_unapproved_organization(owner, moderator, draft):
     submitted(owner, draft)
+    org = apps.get_model("organizations", "Organization")
+    org.objects.filter(pk=draft.organization_id).update(status="blocked")
     with pytest.raises(OrganizationNotApproved):
         services.event_approve(actor=moderator, event_id=draft.pk)
     assert Event.objects.get(pk=draft.pk).status == "review"
@@ -143,3 +146,28 @@ def test_can_edit_ticket_types_again_after_reject(owner, moderator, draft):
     submitted(owner, draft)
     services.event_reject(actor=moderator, event_id=draft.pk, comment="правки")
     assert services.ticket_type_create(actor=owner, event_id=draft.pk, name="B", price=2)
+
+
+def test_submit_requires_approved_organization(owner, draft):
+    services.ticket_type_create(actor=owner, event_id=draft.pk, name="A", price=1)
+    with pytest.raises(OrganizationNotApproved):
+        services.event_submit_for_review(actor=owner, event_id=draft.pk)
+    assert Event.objects.get(pk=draft.pk).status == "draft"
+
+
+def test_submit_requires_future_start(owner, draft):
+    approve_org(draft)
+    services.ticket_type_create(actor=owner, event_id=draft.pk, name="A", price=1)
+    past = timezone.now() - timedelta(days=1)
+    Event.objects.filter(pk=draft.pk).update(starts_at=past, ends_at=past + timedelta(hours=1))
+    with pytest.raises(InvalidEvent):
+        services.event_submit_for_review(actor=owner, event_id=draft.pk)
+
+
+def test_submit_requires_sales_to_end_before_event_start(owner, draft):
+    approve_org(draft)
+    late = draft.starts_at + timedelta(hours=1)
+    services.ticket_type_create(actor=owner, event_id=draft.pk, name="A", price=1, sales_end=late)
+    with pytest.raises(InvalidEvent):
+        services.event_submit_for_review(actor=owner, event_id=draft.pk)
+    assert Event.objects.get(pk=draft.pk).status == "draft"

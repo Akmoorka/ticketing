@@ -110,8 +110,18 @@ def _transition(event_id, *, from_status, to_status, **extra) -> None:
 def event_submit_for_review(*, actor, event_id) -> Event:
     event = _get_event(event_id)
     _check_can_manage(actor, event.organization_id)
-    if not TicketType.objects.filter(event=event).exists():
+    ticket_types = list(TicketType.objects.filter(event=event))
+    if not ticket_types:
         raise InvalidEvent("Нужна хотя бы одна категория билетов.")
+    if event.starts_at <= timezone.now():
+        raise InvalidEvent("Начало мероприятия должно быть в будущем.")
+    for ticket_type in ticket_types:
+        if ticket_type.sales_end and ticket_type.sales_end > event.starts_at:
+            raise InvalidEvent(
+                f"Продажи категории «{ticket_type.name}» должны закончиться до начала мероприятия."
+            )
+    if not org_selectors.organization_is_approved(event.organization_id):
+        raise OrganizationNotApproved()
     _transition(event.pk, from_status=Event.Status.DRAFT, to_status=Event.Status.REVIEW)
     audit.record(
         actor=actor, action="event.submitted", object_type="event",
@@ -245,5 +255,23 @@ def event_poster_set(*, actor, event_id, uploaded_file) -> Event:
         object_id=event.pk, organization_id=event.organization_id,
     )
     transaction.on_commit(lambda: tasks.generate_poster_preview.delay(event.pk, name), robust=True)
+    event.refresh_from_db()
+    return event
+
+
+@transaction.atomic
+def event_cancel(*, actor, event_id) -> Event:
+    """Отмена опубликованного мероприятия, только owner. Возвраты билетов подключит КТ-5."""
+    event = _get_event(event_id)
+    membership = org_selectors.membership_for(actor, event.organization_id)
+    if membership is None:
+        raise EventNotFound()
+    if membership.role != "owner":
+        raise RoleNotAllowed()
+    _transition(event.pk, from_status=Event.Status.PUBLISHED, to_status=Event.Status.CANCELLED)
+    audit.record(
+        actor=actor, action="event.cancelled", object_type="event",
+        object_id=event.pk, organization_id=event.organization_id,
+    )
     event.refresh_from_db()
     return event

@@ -187,3 +187,10 @@ LOGGING = {
         "level": os.environ.get("LOG_LEVEL", "INFO"),
     },
 }
+
+CELERY_BEAT_SCHEDULE = {
+    "finish-ended-events": {
+        "task": "apps.events.tasks.finish_ended_events",
+        "schedule": 300.0,
+    },
+}
