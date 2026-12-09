@@ -28,6 +28,10 @@ INSTALLED_APPS = [
     "django_filters",
     "drf_spectacular",
     "apps.common",
+    "apps.accounts",
+    "apps.notifications",
+    "apps.organizations",
+    "apps.audit",
 ]
 
 MIDDLEWARE = [
@@ -40,6 +44,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+AUTH_USER_MODEL = "accounts.User"
 
 ROOT_URLCONF = "config.urls"
 
@@ -100,6 +106,8 @@ CACHES = {
 }
 
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {"register": "10/hour"},
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
@@ -141,6 +149,11 @@ MAILERS = {
 }
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "tickets@example.com")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
+# Проверки «есть билеты на будущие мероприятия»: пути к функциям (user) -> bool.
+# Пока пусто; в КТ-3 модуль билетов добавит сюда свою функцию.
+USER_HAS_FUTURE_TICKETS_CHECKS = []
+# Адаптер отправки писем (порт EmailSender, ступень 4)
+EMAIL_SENDER = "apps.notifications.adapters.smtp.SmtpEmailSender"
 ADMINS = [os.environ.get("ADMIN_EMAIL", "admin@example.com")]
 
 # Логи: стандартный logging в stdout контейнера (docker compose logs).
@@ -151,6 +164,7 @@ LOGGING = {
     "disable_existing_loggers": False,
     "filters": {
         "request_id": {"()": "apps.common.log_filters.RequestIdFilter"},
+        "mask_secrets": {"()": "apps.common.log_masking.MaskSecretsFilter"},
     },
     "formatters": {
         "standard": {
@@ -162,7 +176,7 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "stream": "ext://sys.stdout",
             "formatter": "standard",
-            "filters": ["request_id"],
+            "filters": ["request_id", "mask_secrets"],
         },
     },
     "root": {
