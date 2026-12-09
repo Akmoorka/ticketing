@@ -827,6 +827,14 @@ components:
         ends_at:
           type: string
           format: date-time
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
         faq:
           type: array
           items:
@@ -865,6 +873,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FaqItem'
+        currency:
+          type: string
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+        high_demand:
+          type: boolean
         status:
           type: string
         moderation_comment:
@@ -885,14 +905,18 @@ components:
           readOnly: true
       required:
       - category
+      - currency
       - description
       - ends_at
       - faq
+      - high_demand
       - id
       - moderation_comment
       - organization_id
       - poster_preview_url
       - poster_url
+      - sales_end
+      - sales_start
       - seat_map_id
       - starts_at
       - status
@@ -927,6 +951,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FaqItem'
+        currency:
+          type: string
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+        high_demand:
+          type: boolean
         status:
           type: string
         moderation_comment:
@@ -935,12 +971,16 @@ components:
           type: integer
       required:
       - category
+      - currency
       - description
       - ends_at
       - faq
+      - high_demand
       - id
       - moderation_comment
       - organization_id
+      - sales_end
+      - sales_start
       - seat_map_id
       - starts_at
       - status
@@ -1095,6 +1135,14 @@ components:
         ends_at:
           type: string
           format: date-time
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
         faq:
           type: array
           items:

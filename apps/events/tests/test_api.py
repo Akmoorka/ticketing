@@ -92,6 +92,7 @@ def test_create_event_response_and_defaults(owner, ctx, payload):
     assert set(body) == {
         "id", "organization_id", "venue_id", "seat_map_id", "title", "description", "category",
         "starts_at", "ends_at", "faq", "status", "moderation_comment", "version",
+        "currency", "sales_start", "sales_end", "high_demand",
     }
 
 
@@ -366,3 +367,33 @@ def test_only_owner_can_cancel(ctx, event_id):
 @pytest.mark.parametrize("bad_id", ["999999", "abc", "99999999999999999999999", "0"])
 def test_cancel_garbage_id_is_404(owner, bad_id):
     assert client_for(owner).post(cancel_url(bad_id), format="json").status_code == 404
+
+
+def test_sales_window_and_currency_defaults(owner, ctx, payload):
+    api = client_for(owner)
+    body = api.post(events_url(ctx[0].pk), payload, format="json").json()
+    assert body["currency"] == "KGS" and body["high_demand"] is False and body["sales_start"] is None
+    start = timezone.now() + timedelta(days=1)
+    window = {"sales_start": start.isoformat(), "sales_end": (start + timedelta(days=10)).isoformat()}
+    r = api.post(events_url(ctx[0].pk), {**payload, **window}, format="json")
+    assert r.status_code == 201 and r.json()["sales_end"] is not None
+
+
+@pytest.mark.parametrize("start, end", [(10, 5), (5, 5), (1, 40), (None, 40), ("x", 5), (5, "y")])
+def test_bad_sales_window_is_400(owner, ctx, payload, start, end):
+    now = timezone.now()
+
+    def at(value):
+        return (now + timedelta(days=value)).isoformat() if isinstance(value, int) else value
+
+    body = {**payload, "sales_start": at(start), "sales_end": at(end)}
+    assert client_for(owner).post(events_url(ctx[0].pk), body, format="json").status_code == 400
+
+
+def test_patch_sales_window(owner, event_id):
+    api = client_for(owner)
+    end = (timezone.now() + timedelta(days=10)).isoformat()
+    r = patch(api, event_id, {"sales_end": end})
+    assert r.status_code == 200 and r.json()["sales_end"] is not None
+    late = (timezone.now() + timedelta(days=99)).isoformat()
+    assert patch(api, event_id, {"sales_end": late}, etag='"2"').status_code == 400

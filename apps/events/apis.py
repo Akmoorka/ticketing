@@ -37,6 +37,8 @@ class EventCreateInputSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=5000, required=False, allow_blank=True)
     starts_at = serializers.DateTimeField()
     ends_at = serializers.DateTimeField()
+    sales_start = serializers.DateTimeField(required=False, allow_null=True)
+    sales_end = serializers.DateTimeField(required=False, allow_null=True)
     faq = FaqItemSerializer(many=True, required=False, max_length=20)
 
 
@@ -51,6 +53,10 @@ class EventOutputSerializer(serializers.Serializer):
     starts_at = serializers.DateTimeField()
     ends_at = serializers.DateTimeField()
     faq = FaqItemSerializer(many=True)
+    currency = serializers.CharField()
+    sales_start = serializers.DateTimeField(allow_null=True)
+    sales_end = serializers.DateTimeField(allow_null=True)
+    high_demand = serializers.BooleanField()
     status = serializers.CharField()
     moderation_comment = serializers.CharField()
     version = serializers.IntegerField()
@@ -170,6 +176,8 @@ class EventUpdateInputSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=5000, required=False, allow_blank=True)
     starts_at = serializers.DateTimeField(required=False)
     ends_at = serializers.DateTimeField(required=False)
+    sales_start = serializers.DateTimeField(required=False, allow_null=True)
+    sales_end = serializers.DateTimeField(required=False, allow_null=True)
     faq = FaqItemSerializer(many=True, required=False, max_length=20)
 
 

@@ -69,3 +69,19 @@ def test_sales_window_must_be_valid(base):
         TicketType.objects.create(event=e, name="A", price=1, sales_start=now, sales_end=now)
     TicketType.objects.create(event=e, name="B", price=1, sales_start=now)
     assert TicketType.objects.count() == 1
+
+
+def test_event_sales_end_cannot_be_after_start(base):
+    start = timezone.now() + timedelta(days=30)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        make_event(
+            base, starts_at=start, ends_at=start + timedelta(hours=2),
+            sales_end=start + timedelta(hours=1),
+        )
+
+
+def test_event_sales_start_must_be_before_sales_end(base):
+    now = timezone.now()
+    with pytest.raises(IntegrityError), transaction.atomic():
+        make_event(base, sales_start=now, sales_end=now)
+    assert make_event(base, sales_start=now).currency == "KGS"

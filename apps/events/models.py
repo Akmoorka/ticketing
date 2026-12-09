@@ -29,6 +29,10 @@ class Event(models.Model):
     poster = models.FileField(upload_to="posters/", blank=True, default="")
     poster_preview = models.FileField(upload_to="posters/previews/", blank=True, default="")
     sold_out = models.BooleanField(default=False, db_index=True)
+    currency = models.CharField(max_length=3, default="KGS")
+    sales_start = models.DateTimeField(null=True, blank=True)
+    sales_end = models.DateTimeField(null=True, blank=True)
+    high_demand = models.BooleanField(default=False)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     published_at = models.DateTimeField(null=True, blank=True)
@@ -37,6 +41,16 @@ class Event(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=Q(ends_at__gt=F("starts_at")), name="event_ends_after_start"
+            ),
+            models.CheckConstraint(
+                condition=Q(sales_start__isnull=True)
+                | Q(sales_end__isnull=True)
+                | Q(sales_start__lt=F("sales_end")),
+                name="event_sales_window_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(sales_end__isnull=True) | Q(sales_end__lte=F("starts_at")),
+                name="event_sales_end_before_start",
             ),
         ]
         indexes = [

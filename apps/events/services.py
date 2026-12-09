@@ -36,7 +36,7 @@ def _check_can_manage(actor, organization_id):
 @transaction.atomic
 def event_create(
     *, actor, organization_id, venue_id, seat_map_id, title, category,
-    starts_at, ends_at, description="", faq=None,
+    starts_at, ends_at, description="", faq=None, sales_start=None, sales_end=None,
 ) -> Event:
     _check_can_manage(actor, organization_id)
     if not venue_selectors.venue_in_organization(venue_id=venue_id, organization_id=organization_id):
@@ -45,11 +45,13 @@ def event_create(
         raise InvalidEvent("Схема зала не относится к этой площадке.")
     if ends_at <= starts_at:
         raise InvalidEvent("Окончание должно быть позже начала.")
+    _validate_sales_window(starts_at, sales_start, sales_end)
     event = Event.objects.create(
         organization_id=organization_id, venue_id=venue_id, seat_map_id=seat_map_id,
         title=title, category=category, starts_at=starts_at, ends_at=ends_at,
         description=description, faq=faq or [],
         city=venue_selectors.venue_city(venue_id=venue_id),
+        sales_start=sales_start, sales_end=sales_end,
     )
     audit.record(
         actor=actor, action="event.created", object_type="event",
@@ -194,6 +196,9 @@ def event_update(*, actor, event_id, expected_version, changes) -> Event:
     ends = changes.get("ends_at", event.ends_at)
     if ends <= starts:
         raise InvalidEvent("Окончание должно быть позже начала.")
+    _validate_sales_window(
+        starts, changes.get("sales_start", event.sales_start), changes.get("sales_end", event.sales_end)
+    )
     rows = Event.objects.filter(
         pk=event.pk, version=expected_version, status=event.status
     ).update(version=F("version") + 1, **changes)
@@ -281,3 +286,11 @@ def event_set_sold_out(*, event_id, sold_out: bool) -> None:
     """Вызывает модуль заказов: все места заняты или снова появились свободные.
     Это производный флаг, версию мероприятия он не меняет."""
     Event.objects.filter(pk=event_id).update(sold_out=sold_out)
+
+
+def _validate_sales_window(starts_at, sales_start, sales_end) -> None:
+    """Окно продаж мероприятия: sales_start < sales_end <= starts_at (оба края необязательны)."""
+    if sales_start and sales_end and sales_start >= sales_end:
+        raise InvalidEvent("Начало продаж должно быть раньше их окончания.")
+    if sales_end and sales_end > starts_at:
+        raise InvalidEvent("Продажи должны закончиться не позже начала мероприятия.")
