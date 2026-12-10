@@ -24,3 +24,15 @@ class MemberNotFound(Exception):
 
 class LastOwner(Exception):
     """Нельзя удалить или понизить последнего владельца организации (409)."""
+
+
+class ModeratorRequired(Exception):
+    pass
+
+
+class OrganizationMissing(Exception):
+    pass
+
+
+class StatusUnchanged(Exception):
+    pass

@@ -43,3 +43,19 @@ def api_exception_handler(exc, context):
         body = {"message": message, "code": code, "extra": extra}
     response.data = body
     return response
+
+
+class PreconditionFailed(exceptions.APIException):
+    """412: версия ресурса устарела (If-Match не совпал)."""
+
+    status_code = 412
+    default_detail = "Ресурс изменился. Получите свежую версию и повторите."
+    default_code = "precondition_failed"
+
+
+class PreconditionRequired(exceptions.APIException):
+    """428: изменение без заголовка If-Match."""
+
+    status_code = 428
+    default_detail = "Нужен заголовок If-Match с версией ресурса."
+    default_code = "precondition_required"

@@ -1,0 +1,7 @@
+# Лимиты схемы зала (ТЗ, правило 5). Числа живут в одном месте.
+MAX_SEATS_PER_MAP = 5000
+MAX_SECTIONS_PER_MAP = 50
+MAX_ROWS_PER_SECTION = 200
+MAX_SEATS_PER_ROW = 500
+MAX_STANDING_CAPACITY = 20000
+SEAT_BATCH_SIZE = 1000

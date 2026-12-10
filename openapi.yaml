@@ -130,6 +130,241 @@ paths:
               schema:
                 $ref: '#/components/schemas/VerifyEmailOutput'
           description: ''
+  /api/v1/events/:
+    get:
+      operationId: events_retrieve
+      parameters:
+      - in: query
+        name: available
+        schema:
+          type: boolean
+          nullable: true
+      - in: query
+        name: category
+        schema:
+          type: string
+          maxLength: 50
+      - in: query
+        name: city
+        schema:
+          type: string
+          maxLength: 100
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: ordering
+        schema:
+          enum:
+          - starts_at
+          - -starts_at
+          - -published_at
+          type: string
+          minLength: 1
+        description: |-
+          * `starts_at` - starts_at
+          * `-starts_at` - -starts_at
+          * `-published_at` - -published_at
+      - in: query
+        name: price_max
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+      tags:
+      - catalog
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPage'
+          description: ''
+  /api/v1/events/{event_id}/:
+    get:
+      operationId: events_retrieve_2
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
+    patch:
+      operationId: events_partial_update
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventUpdateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventUpdateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventUpdateInput'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
+  /api/v1/events/{event_id}/availability/:
+    get:
+      operationId: events_availability_retrieve
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+          description: ''
+  /api/v1/events/{event_id}/cancel/:
+    post:
+      operationId: events_cancel_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
+  /api/v1/events/{event_id}/poster/:
+    post:
+      operationId: events_poster_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PosterInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetailOutput'
+          description: ''
+  /api/v1/events/{event_id}/submit/:
+    post:
+      operationId: events_submit_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventOutput'
+          description: ''
+  /api/v1/events/{event_id}/ticket-types/:
+    post:
+      operationId: events_ticket_types_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketTypeCreateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TicketTypeCreateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TicketTypeCreateInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketTypeOutput'
+          description: ''
   /api/v1/invitations/{token}/accept/:
     post:
       operationId: invitations_accept_create
@@ -160,6 +395,109 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/moderation/events/{event_id}/approve/:
+    post:
+      operationId: moderation_events_approve_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - moderation
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventOutput'
+          description: ''
+  /api/v1/moderation/events/{event_id}/reject/:
+    post:
+      operationId: moderation_events_reject_create
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - moderation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventOutput'
+          description: ''
+  /api/v1/moderation/organizations/{organization_id}/approve/:
+    post:
+      operationId: moderation_organizations_approve_create
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - moderation
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationStatusOutput'
+          description: ''
+  /api/v1/moderation/organizations/{organization_id}/block/:
+    post:
+      operationId: moderation_organizations_block_create
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - moderation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BlockInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BlockInput'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationStatusOutput'
+          description: ''
   /api/v1/organizations/:
     post:
       operationId: organizations_create
@@ -185,6 +523,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrganizationOutput'
+          description: ''
+  /api/v1/organizations/{organization_id}/events/:
+    post:
+      operationId: organizations_events_create
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCreateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventCreateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventCreateInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventOutput'
           description: ''
   /api/v1/organizations/{organization_id}/invitations/:
     post:
@@ -274,8 +644,361 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/organizations/{organization_id}/venues/:
+    post:
+      operationId: organizations_venues_create
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueCreateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueCreateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueCreateInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueOutput'
+          description: ''
+  /api/v1/venues/{venue_id}/seat-maps/:
+    post:
+      operationId: venues_seat_maps_create
+      parameters:
+      - in: path
+        name: venue_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeatMapCreateInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SeatMapCreateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SeatMapCreateInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatMapOutput'
+          description: ''
 components:
   schemas:
+    Availability:
+      type: object
+      properties:
+        event_id:
+          type: integer
+        as_of:
+          type: string
+          format: date-time
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySection'
+      required:
+      - as_of
+      - event_id
+      - sections
+    AvailabilitySection:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        kind:
+          type: string
+        free:
+          type: integer
+        taken_seat_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - free
+      - id
+      - kind
+      - name
+    BlockInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    CatalogPage:
+      type: object
+      properties:
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCard'
+      required:
+      - next
+      - previous
+      - results
+    EventCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        category:
+          type: string
+        city:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        min_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+      required:
+      - category
+      - city
+      - ends_at
+      - id
+      - min_price
+      - starts_at
+      - title
+    EventCreateInput:
+      type: object
+      properties:
+        venue_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        seat_map_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        title:
+          type: string
+          maxLength: 200
+        category:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 5000
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+        faq:
+          type: array
+          items:
+            $ref: '#/components/schemas/FaqItem'
+      required:
+      - category
+      - ends_at
+      - seat_map_id
+      - starts_at
+      - title
+      - venue_id
+    EventDetailOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        organization_id:
+          type: integer
+        venue_id:
+          type: integer
+        seat_map_id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        faq:
+          type: array
+          items:
+            $ref: '#/components/schemas/FaqItem'
+        currency:
+          type: string
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+        high_demand:
+          type: boolean
+        status:
+          type: string
+        moderation_comment:
+          type: string
+        version:
+          type: integer
+        ticket_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketTypeOutput'
+        poster_url:
+          type: string
+          nullable: true
+          readOnly: true
+        poster_preview_url:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - category
+      - currency
+      - description
+      - ends_at
+      - faq
+      - high_demand
+      - id
+      - moderation_comment
+      - organization_id
+      - poster_preview_url
+      - poster_url
+      - sales_end
+      - sales_start
+      - seat_map_id
+      - starts_at
+      - status
+      - ticket_types
+      - title
+      - venue_id
+      - version
+    EventOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        organization_id:
+          type: integer
+        venue_id:
+          type: integer
+        seat_map_id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        faq:
+          type: array
+          items:
+            $ref: '#/components/schemas/FaqItem'
+        currency:
+          type: string
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+        high_demand:
+          type: boolean
+        status:
+          type: string
+        moderation_comment:
+          type: string
+        version:
+          type: integer
+      required:
+      - category
+      - currency
+      - description
+      - ends_at
+      - faq
+      - high_demand
+      - id
+      - moderation_comment
+      - organization_id
+      - sales_end
+      - sales_start
+      - seat_map_id
+      - starts_at
+      - status
+      - title
+      - venue_id
+      - version
+    FaqItem:
+      type: object
+      properties:
+        question:
+          type: string
+          maxLength: 300
+        answer:
+          type: string
+          maxLength: 2000
+      required:
+      - answer
+      - question
     InvitationAcceptOutput:
       type: object
       properties:
@@ -316,6 +1039,14 @@ components:
       - expires_at
       - id
       - role
+    KindEnum:
+      enum:
+      - seated
+      - standing
+      type: string
+      description: |-
+        * `seated` - С местами
+        * `standing` - Танцпол
     LoginInput:
       type: object
       properties:
@@ -376,11 +1107,59 @@ components:
       - name
       - slug
       - status
+    OrganizationStatusOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+      required:
+      - id
+      - status
+    PatchedEventUpdateInput:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        category:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 5000
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+        faq:
+          type: array
+          items:
+            $ref: '#/components/schemas/FaqItem'
     PatchedMemberRoleInput:
       type: object
       properties:
         role:
           $ref: '#/components/schemas/RoleEnum'
+    PosterInput:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+      required:
+      - file
     RegisterInput:
       type: object
       properties:
@@ -405,6 +1184,14 @@ components:
       required:
       - email
       - id
+    RejectInput:
+      type: object
+      properties:
+        comment:
+          type: string
+          maxLength: 2000
+      required:
+      - comment
     RoleEnum:
       enum:
       - owner
@@ -415,6 +1202,161 @@ components:
         * `owner` - Владелец
         * `manager` - Менеджер
         * `checker` - Контролёр
+    RowInput:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 10
+        seats:
+          type: integer
+          maximum: 500
+          minimum: 1
+      required:
+      - label
+      - seats
+    SeatMapCreateInput:
+      type: object
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectionInput'
+      required:
+      - sections
+    SeatMapOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        venue_id:
+          type: integer
+        version:
+          type: integer
+        frozen_at:
+          type: string
+          format: date-time
+          nullable: true
+        total_seats:
+          type: integer
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectionOutput'
+      required:
+      - frozen_at
+      - id
+      - sections
+      - total_seats
+      - venue_id
+      - version
+    SectionInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        capacity:
+          type: integer
+          maximum: 20000
+          minimum: 1
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RowInput'
+      required:
+      - kind
+      - name
+    SectionOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        kind:
+          type: string
+        capacity:
+          type: integer
+          nullable: true
+        seats_count:
+          type: integer
+      required:
+      - capacity
+      - id
+      - kind
+      - name
+      - seats_count
+    TicketTypeCreateInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        section_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+          nullable: true
+        quantity_limit:
+          type: integer
+          maximum: 1000000000
+          minimum: 1
+          nullable: true
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - name
+      - price
+    TicketTypeOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        event_id:
+          type: integer
+        section_id:
+          type: integer
+          nullable: true
+        name:
+          type: string
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        quantity_limit:
+          type: integer
+          nullable: true
+        sales_start:
+          type: string
+          format: date-time
+          nullable: true
+        sales_end:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - event_id
+      - id
+      - name
+      - price
+      - quantity_limit
+      - sales_end
+      - sales_start
+      - section_id
     TokenPair:
       type: object
       properties:
@@ -436,6 +1378,48 @@ components:
       required:
       - access
       - refresh
+    VenueCreateInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        address:
+          type: string
+          maxLength: 300
+        city:
+          type: string
+          maxLength: 100
+        timezone:
+          type: string
+          maxLength: 64
+      required:
+      - address
+      - city
+      - name
+      - timezone
+    VenueOutput:
+      type: object
+      properties:
+        id:
+          type: integer
+        organization_id:
+          type: integer
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        timezone:
+          type: string
+      required:
+      - address
+      - city
+      - id
+      - name
+      - organization_id
+      - timezone
     VerifyEmailInput:
       type: object
       properties:

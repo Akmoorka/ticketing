@@ -32,6 +32,9 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.organizations",
     "apps.audit",
+    "apps.venues",
+    "apps.events",
+    "django.contrib.postgres",
 ]
 
 MIDDLEWARE = [
@@ -184,3 +187,14 @@ LOGGING = {
         "level": os.environ.get("LOG_LEVEL", "INFO"),
     },
 }
+
+CELERY_BEAT_SCHEDULE = {
+    "finish-ended-events": {
+        "task": "apps.events.tasks.finish_ended_events",
+        "schedule": 300.0,
+    },
+}
+
+# Функции вида fn(event_id) -> {"seat_ids": [...], "standing": {section_id: taken}}.
+# Модуль заказов (КТ-3) добавит свою; пока список пуст, и все места свободны.
+EVENT_OCCUPANCY_PROVIDERS = []
